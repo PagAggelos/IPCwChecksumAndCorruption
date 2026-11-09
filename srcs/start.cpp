@@ -13,7 +13,7 @@ void Start(float corrupt_propability, size_t tries, const std::string& shmem_nam
         pthread_join(chan_to_out, NULL); pthread_join(out_to_chan, NULL);
     };
 
-    for (auto i{1uz} ; i <= 2 ; i++)
+    for (size_t i = 1 ; i <= 2 ; i++)
     {
         pid_t p = fork();
         if (p < 0)
@@ -25,8 +25,8 @@ void Start(float corrupt_propability, size_t tries, const std::string& shmem_nam
             inner_proccess_communicator_t* communicator = InitInnerProcessCommunicator();
             EncoderSlots slots = GetEncoderSlots(shmem, i);
 
-            enc_args_t* args1 = InitEncArgs(i, tries, slots.from_user, slots.to_channel, nullptr, communicator);
-            enc_args_t* args2 = InitEncArgs(i, tries, slots.from_channel, slots.to_user, slots.to_channel, communicator);
+            enc_args_t* args1 = InitEncArgs(i, tries, false, slots.from_user, slots.to_channel, slots.to_user, communicator);
+            enc_args_t* args2 = InitEncArgs(i, tries, true, slots.from_channel, slots.to_user, slots.to_channel, communicator);
             run_enc_threads(args1, args2);
             
             DestroyEncArgs(args1); DestroyEncArgs(args2);

@@ -12,16 +12,17 @@ inner_proccess_communicator_t* InitInnerProcessCommunicator()
     return communicator;
 }
 
-enc_args_t* InitEncArgs(size_t my_number, size_t tries, slot_t* direction_1, slot_t* direction_2, slot_t* channel, inner_proccess_communicator_t* communicator)
+enc_args_t* InitEncArgs(size_t my_number, size_t tries, bool goes_out, slot_t* direction_1, slot_t* direction_2, slot_t* answer, inner_proccess_communicator_t* communicator)
 {
     enc_args_t *temp = new enc_args_t;
     if (temp == nullptr)
         throw std::runtime_error("Failed to initialize enc_args\n");
     temp->my_number = my_number;
     temp->tries = tries;
+    temp->goes_out = goes_out;
     temp->input = direction_1;
     temp->output = direction_2;
-    temp->channel_output = channel;
+    temp->answer_slot = answer;
     temp->communicator = communicator;
 
     return temp;
@@ -54,7 +55,7 @@ void *Enc(void* arg)
 {
     enc_args_t* args = static_cast<enc_args_t*>(arg);
 
-    if (args->channel_output == nullptr)
+    if (!args->goes_out)
         SendingThread(args);
     else
         ReceivingThread(args);
@@ -72,14 +73,22 @@ void* SendingThread(enc_args_t* arg)
         
         cout << "enc got the message\n";
 
-        new_message.checksum = 1; //Need for calculation
-
-        SendMessage(new_message, arg->output);
+        string str(new_message.msg, new_message.msg_length);
+        new_message.checksum = CalculateChecksum(str);
 
         answer_states_t final_state = RetransmitMessage(arg, new_message, arg->output);
-    
-        if (final_state == answer_states_t::Term)
+
+        if (final_state == answer_states_t::Failed)
+        {
+            new_message.state = answer_states_t::Failed;
+            SendMessage(new_message, arg->answer_slot);
+        }
+        
+        if (new_message.state == answer_states_t::Term)
+        {
+            cout << "enc Sender " + to_string(arg->my_number) + "came here\n";
             break;
+        }
     }
     return nullptr;
 }
@@ -92,37 +101,48 @@ void* ReceivingThread(enc_args_t* arg)
     {
         message_t new_message = ReceiveMessage(arg->input);
 
-        if (new_message.state != answer_states_t::None && new_message.state != answer_states_t::Failed)
+        if (new_message.state == answer_states_t::Failed)
         {
-            cout << "came to opposite enc but failed first if\n";
+            if (arg->my_number == new_message.sender)
+                SendMessage(new_message, arg->output);
+            else
+                SendMessage(new_message, arg->answer_slot);
+
+            continue;
+        }
+
+        if (new_message.state == answer_states_t::Term)
+        {
+            SendMessage(new_message, arg->output);
+            SendMessage(new_message, arg->answer_slot);
+
+            cout << "enc Receiver " + to_string(arg->my_number) + " came here\n";
+            break;
+        }
+
+        if (new_message.state != answer_states_t::None)
+        {
             arg->communicator->answer = new_message.state;
             if (sem_post(&arg->communicator->answer_sem) == -1)
-            {
                 throw std::runtime_error("semaphore post for communicator->answer failed\n");
-            }
             
-            if (new_message.state == answer_states_t::Term)
-            {
-                SendMessage(new_message, arg->channel_output);
-                break;
-            }
             continue;
         }
 
-        uint32_t calculated_checksum = 1; //Need for calculation
-        if (new_message.checksum != calculated_checksum && new_message.state != answer_states_t::Failed)
+        string str(new_message.msg, new_message.msg_length);
+
+        uint32_t calculated_checksum = CalculateChecksum(str);
+        if (new_message.checksum != calculated_checksum)
         {
-            cout << "came to opposite enc but failed second if\n";
             new_message.state = answer_states_t::Nack;
-            SendMessage(new_message, arg->channel_output);
+            SendMessage(new_message, arg->answer_slot);
             continue;
         }
 
-        cout << "came to opposite enc\n";
         SendMessage(new_message, arg->output);
 
         new_message.state = answer_states_t::Ack;
-        SendMessage(new_message, arg->channel_output);
+        SendMessage(new_message, arg->answer_slot);
 
     }
 
@@ -131,8 +151,11 @@ void* ReceivingThread(enc_args_t* arg)
 
 answer_states_t RetransmitMessage(const enc_args_t* arg, message_t msg, slot_t* slot)
 {
-    for (auto i{0uz} ; i < arg->tries - 1 ; i++)
+    for (size_t i = 0 ; i < arg->tries ; i++)
     {
+
+        SendMessage(msg, slot);
+
         while (sem_wait(&arg->communicator->answer_sem) == -1)
         {
             if (errno != EINTR)
@@ -141,17 +164,32 @@ answer_states_t RetransmitMessage(const enc_args_t* arg, message_t msg, slot_t* 
 
         if (arg->communicator->answer == answer_states_t::Nack)
             SendMessage(msg, slot);
-        else
-            return arg->communicator->answer;
+        else if (arg->communicator->answer == answer_states_t::Ack)
+            return answer_states_t::Ack;
+        else if (arg->communicator->answer == answer_states_t::Term)
+            return answer_states_t::Term;
             
     }
 
-    msg.state = answer_states_t::Failed;
-    SendMessage(msg, slot);
     return answer_states_t::Failed;
 }
 
 uint32_t CalculateChecksum(const std::string& str)
 {
-    
+    uint32_t crc = 0xFFFFFFFFu;
+
+    for (unsigned char byte : str)
+    {
+        crc ^= byte;
+
+        for (int i = 0; i < 8; ++i)
+        {
+            if (crc & 1u)
+                crc = (crc >> 1) ^ 0xEDB88320u;
+            else
+                crc >>= 1;
+        }
+    }
+
+    return crc ^ 0xFFFFFFFFu;
 }

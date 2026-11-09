@@ -21,17 +21,18 @@ typedef struct enc_args_t
 {
     size_t my_number;
     size_t tries;
+    bool goes_out;
 
     inner_proccess_communicator_t* communicator;
     
     slot_t* input;
     slot_t* output;
 
-    slot_t* channel_output;
+    slot_t* answer_slot;
 
 } enc_args_t;
 
-enc_args_t* InitEncArgs(size_t my_number, size_t tries, slot_t* direction_1, slot_t* direction_2, slot_t* channel, inner_proccess_communicator_t* communicator);
+enc_args_t* InitEncArgs(size_t my_number, size_t tries, bool goes_out, slot_t* direction_1, slot_t* direction_2, slot_t* answer, inner_proccess_communicator_t* communicator);
 
 void DestroyEncArgs(enc_args_t* enc_args);
 

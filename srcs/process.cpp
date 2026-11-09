@@ -9,13 +9,13 @@ void Process(size_t my_number, const std::string& shmem_name)
     process_args_t arg2;
     if (my_number == 1)
     {
-        arg1.my_number = my_number; arg1.my_slot = &shmem->p1_to_enc1;
-        arg2.my_number = my_number; arg2.my_slot = &shmem->enc1_to_p1;
+        arg1.my_number = my_number; arg1.my_slot = &shmem->p1_to_enc1; arg1.term_slot = nullptr;
+        arg2.my_number = my_number; arg2.my_slot = &shmem->enc1_to_p1; arg2.term_slot = &shmem->p1_to_enc1;
     }
     else if (my_number == 2)
     {
-        arg1.my_number = my_number; arg1.my_slot = &shmem->p2_to_enc2;
-        arg2.my_number = my_number; arg2.my_slot = &shmem->enc2_to_p2;
+        arg1.my_number = my_number; arg1.my_slot = &shmem->p2_to_enc2; arg1.term_slot = nullptr;
+        arg2.my_number = my_number; arg2.my_slot = &shmem->enc2_to_p2; arg2.term_slot = &shmem->p2_to_enc2;
     }
     else
         throw runtime_error("process number can only be one or two\n");
@@ -52,16 +52,20 @@ void* SendInterface(void* arg)
         getline(cin, str_msg);
 
         answer_states_t state = answer_states_t::None;
-        if (str_msg == "Term")
+        if (str_msg == "TERM")
             state = answer_states_t::Term;
 
         message_t msg = InitMessage(my_args->my_number, sequence_id, str_msg.length(), str_msg, 0, state);
 
         SendMessage(msg, my_args->my_slot);
 
-        cerr << "[P" << my_args->my_number
-            << "] Message placed in slot\n";
+        if (str_msg == "TERM")
+        {
+            cout << "process send " + to_string(my_args->my_number) + " ended\n";
+            break;
+        }
     }
+    cout << "Finished\n";
 }
 
 void* ReceiveInterface(void* arg)
@@ -75,9 +79,13 @@ void* ReceiveInterface(void* arg)
         message_t msg = ReceiveMessage(my_args->my_slot);
 
         if (msg.state == answer_states_t::Failed)
-            cout << "\nFailed to send: " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
+            cout << "Failed to send: " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
         else if (msg.state == answer_states_t::Term)
+        {
+            SendMessage(msg, my_args->term_slot);
+            cout << "Process receive " + to_string(my_args->my_number) + " came here\n";
             break;
+        }
         else
             cout << "\n" << to_string(msg.sender) << ": " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
     }

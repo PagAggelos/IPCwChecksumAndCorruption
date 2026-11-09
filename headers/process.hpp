@@ -10,11 +10,13 @@
 
 #include "shared_memory.hpp"
 
+
 typedef struct process_args_t
 {
     size_t my_number;
     
     slot_t* my_slot;
+    slot_t* term_slot;
 } process_args_t;
 
 
