@@ -38,6 +38,9 @@ void InitializeSharedMemory(shared_memory_t* shared)
     InitSlot(shared->enc2_to_p2);
 
     InitSlot(shared->p2_to_enc2);
+
+    if (sem_init(&shared->processes_finished, 1, 0) == -1)
+        throw std::runtime_error("sem_init failed");
 }
 
 shared_memory_t* GenerateSharedMemory(const std::string& shmem_name)

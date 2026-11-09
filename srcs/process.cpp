@@ -26,8 +26,11 @@ void Process(size_t my_number, const std::string& shmem_name)
     pthread_create(&p_to_enc, NULL, SendInterface, static_cast<void*> (&arg1));
 
     pthread_join(enc_to_p, NULL);
+
     pthread_cancel(p_to_enc);
     pthread_join(p_to_enc, NULL);
+
+    sem_post(&shmem->processes_finished);
 
     DetachSharedMemory(shmem);
 
@@ -61,11 +64,10 @@ void* SendInterface(void* arg)
 
         if (str_msg == "TERM")
         {
-            cout << "process send " + to_string(my_args->my_number) + " ended\n";
             break;
         }
     }
-    cout << "Finished\n";
+    return nullptr;
 }
 
 void* ReceiveInterface(void* arg)
@@ -83,10 +85,10 @@ void* ReceiveInterface(void* arg)
         else if (msg.state == answer_states_t::Term)
         {
             SendMessage(msg, my_args->term_slot);
-            cout << "Process receive " + to_string(my_args->my_number) + " came here\n";
             break;
         }
         else
             cout << "\n" << to_string(msg.sender) << ": " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
     }
+    return nullptr;
 }

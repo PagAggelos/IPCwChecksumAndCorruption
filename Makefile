@@ -36,7 +36,7 @@ rebuild: clean
 	$(MAKE) all
 
 run: all
-	./start -p 0 -n 1000
+	./start -p 0.5 -n 1000
 
 run-p1: all
 	./proc 1

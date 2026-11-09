@@ -30,7 +30,6 @@ enc_args_t* InitEncArgs(size_t my_number, size_t tries, bool goes_out, slot_t* d
 
 void DestroyEncArgs(enc_args_t* enc_args)
 {
-    sem_destroy(&enc_args->communicator->answer_sem);
     delete enc_args;
 }
 
@@ -70,8 +69,14 @@ void* SendingThread(enc_args_t* arg)
     while(true)
     {
         message_t new_message = ReceiveMessage(arg->input);
-        
+
         cout << "enc got the message\n";
+
+        if (new_message.state == answer_states_t::Term)
+        {
+            SendMessage(new_message, arg->output);
+            break;
+        }
 
         string str(new_message.msg, new_message.msg_length);
         new_message.checksum = CalculateChecksum(str);
@@ -82,12 +87,6 @@ void* SendingThread(enc_args_t* arg)
         {
             new_message.state = answer_states_t::Failed;
             SendMessage(new_message, arg->answer_slot);
-        }
-        
-        if (new_message.state == answer_states_t::Term)
-        {
-            cout << "enc Sender " + to_string(arg->my_number) + "came here\n";
-            break;
         }
     }
     return nullptr;
@@ -103,20 +102,13 @@ void* ReceivingThread(enc_args_t* arg)
 
         if (new_message.state == answer_states_t::Failed)
         {
-            if (arg->my_number == new_message.sender)
-                SendMessage(new_message, arg->output);
-            else
-                SendMessage(new_message, arg->answer_slot);
-
+            cout << "Shouldn't be called in RECEIVING\n";
             continue;
         }
 
         if (new_message.state == answer_states_t::Term)
         {
             SendMessage(new_message, arg->output);
-            SendMessage(new_message, arg->answer_slot);
-
-            cout << "enc Receiver " + to_string(arg->my_number) + " came here\n";
             break;
         }
 
@@ -163,7 +155,7 @@ answer_states_t RetransmitMessage(const enc_args_t* arg, message_t msg, slot_t* 
         }
 
         if (arg->communicator->answer == answer_states_t::Nack)
-            SendMessage(msg, slot);
+            continue;
         else if (arg->communicator->answer == answer_states_t::Ack)
             return answer_states_t::Ack;
         else if (arg->communicator->answer == answer_states_t::Term)

@@ -57,6 +57,8 @@ typedef struct shared_memory_t
     slot_t enc2_to_p2;
 
     slot_t p2_to_enc2;
+
+    sem_t processes_finished;
 } shared_memory_t;
 
 void InitializeSharedMemory(shared_memory_t* shared);

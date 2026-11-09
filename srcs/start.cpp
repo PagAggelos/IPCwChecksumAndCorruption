@@ -30,6 +30,9 @@ void Start(float corrupt_propability, size_t tries, const std::string& shmem_nam
             run_enc_threads(args1, args2);
             
             DestroyEncArgs(args1); DestroyEncArgs(args2);
+            sem_destroy(&communicator->answer_sem);
+            delete communicator;
+
             DetachSharedMemory(shmem);
 
             exit(0); 
@@ -58,11 +61,22 @@ void Start(float corrupt_propability, size_t tries, const std::string& shmem_nam
         exit(0);
     }
 
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 3; ++i)
         waitpid(-1, NULL, 0);
+
+    for (int i = 0; i < 2; ++i)
+    {
+        while (sem_wait(&shmem->processes_finished) == -1)
+        {
+            if (errno != EINTR)
+                throw std::runtime_error("sem_wait failed");
+        }
     }
 
     DestroySharedMemory(shmem);
+
+    sem_destroy(&shmem->processes_finished);
+
     DetachSharedMemory(shmem);
     UnlinkSharedMemory(shmem_name);
 }
