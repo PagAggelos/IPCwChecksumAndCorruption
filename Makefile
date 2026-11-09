@@ -1,0 +1,52 @@
+
+CXX := g++
+CXXFLAGS := -std=c++20 -Wall -Wextra -g -pthread
+CPPFLAGS := -Iheaders
+
+SRC_DIR := srcs
+BUILD_DIR := build
+
+SRCS := $(wildcard $(SRC_DIR)/*.cpp)
+OBJS := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SRCS))
+DEPS := $(OBJS:.o=.d)
+
+TARGET := start
+LINK := proc
+
+.PHONY: all clean rebuild run
+
+all: $(TARGET) $(LINK)
+
+$(TARGET): $(OBJS)
+	$(CXX) $(CXXFLAGS) $(OBJS) -o $@
+
+$(LINK): $(TARGET)
+	ln -sfn $(TARGET) $(LINK)
+
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+clean:
+	rm -rf $(BUILD_DIR) $(TARGET) $(LINK)
+
+rebuild: clean
+	$(MAKE) all
+
+run: all
+	./start -p 0 -n 3
+
+run-p1: all
+	./proc 1
+
+run-p2: all
+	./proc 2
+
+ls:
+	ls -l /dev/shm
+rm:
+	rm /dev/shm/os_project
+
+-include $(DEPS)
