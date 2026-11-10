@@ -59,11 +59,17 @@ void* SendInterface(void* arg)
 
         pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL);
 
+        if (str_msg.length() > 1024)
+        {
+            cout << "Message can't be over 1024 characters\n";
+            continue;
+        }
+
         answer_states_t state = answer_states_t::None;
         if (str_msg == "TERM")
             state = answer_states_t::TermReq;
 
-        message_t msg = InitMessage(my_args->my_number, sequence_id, str_msg.length(), str_msg, 0, state);
+        message_t msg = InitMessage(my_args->my_number, str_msg.length(), str_msg, 0, state);
 
         SendMessage(msg, my_args->my_slot);
 
@@ -90,7 +96,7 @@ void* ReceiveInterface(void* arg)
                 cout << "\nFailed to send: " << msg.msg << endl;
                 break;
             case answer_states_t::TermReq:
-                cout << "\n\t " << msg.sender << " requested shutdown\n";
+                cout << "\n\t Sender " << msg.sender << " :requested shutdown\n";
                 msg.state = answer_states_t::TermAck;
                 SendMessage(msg, my_args->term_slot);
                 return nullptr;

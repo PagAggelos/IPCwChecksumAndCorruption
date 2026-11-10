@@ -70,8 +70,6 @@ void* SendingThread(enc_args_t* arg)
     {
         message_t new_message = ReceiveMessage(arg->input);
 
-        cout << "enc got the message\n";
-
         switch (new_message.state)
         {
             case answer_states_t::TermReq:

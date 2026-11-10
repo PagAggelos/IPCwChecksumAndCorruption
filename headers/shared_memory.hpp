@@ -26,14 +26,13 @@ enum answer_states_t
 typedef struct message_t
 {
     size_t sender;
-    size_t sequence_id;
     size_t msg_length;
     char msg[MAX_TEXT];
     uint32_t checksum;
     answer_states_t state;
 } message_t;
 
-message_t InitMessage(size_t sender, size_t sequence_id, size_t msg_length, std::string msg, uint32_t checksum, answer_states_t state);
+message_t InitMessage(size_t sender, size_t msg_length, std::string msg, uint32_t checksum, answer_states_t state);
 
 typedef struct slot_t
 {

@@ -1,9 +1,9 @@
 #include "../headers/shared_memory.hpp"
 
-message_t InitMessage(size_t sender, size_t sequence_id, size_t msg_length, std::string msg, uint32_t checksum, answer_states_t state)
+message_t InitMessage(size_t sender, size_t msg_length, std::string msg, uint32_t checksum, answer_states_t state)
 {
     message_t temp;
-    temp.sender = sender; temp.sequence_id = sequence_id; temp.msg_length = msg_length;
+    temp.sender = sender; temp.msg_length = msg_length;
     if (msg_length >= MAX_TEXT)
         throw std::runtime_error("message can't be bigger than 1024 characters\n");
 
@@ -45,7 +45,6 @@ void InitializeSharedMemory(shared_memory_t* shared)
 
 shared_memory_t* GenerateSharedMemory(const std::string& shmem_name)
 {
-    shm_unlink(shmem_name.c_str());
 
     int fd = shm_open(shmem_name.c_str(), O_CREAT | O_EXCL | O_RDWR, 0600);
     if (fd == -1)
@@ -74,8 +73,11 @@ shared_memory_t* AttachToSharedMemory(const std::string& shmem_name)
 {
     int fd = shm_open(shmem_name.c_str(), O_RDWR, 0600);
     if (fd == -1)
+    {
+        if (errno == ENOENT)
+            throw std::runtime_error("Start is not running or shared memory does not exist\n");
         throw std::runtime_error("Failed shm_open\n");
-    
+    }
     void * address = mmap(nullptr, sizeof(shared_memory_t), PROT_READ | PROT_WRITE,
                           MAP_SHARED, fd, 0);
 
