@@ -72,21 +72,25 @@ void* SendingThread(enc_args_t* arg)
 
         cout << "enc got the message\n";
 
-        if (new_message.state == answer_states_t::Term)
+        switch (new_message.state)
         {
-            SendMessage(new_message, arg->output);
-            break;
-        }
+            case answer_states_t::TermReq:
+                SendMessage(new_message, arg->output);
+                break;
+            case answer_states_t::TermAck:
+                SendMessage(new_message, arg->output);
+                return nullptr;
+            default:
+                string str(new_message.msg, new_message.msg_length);
+                new_message.checksum = CalculateChecksum(str);
 
-        string str(new_message.msg, new_message.msg_length);
-        new_message.checksum = CalculateChecksum(str);
+                answer_states_t final_state = RetransmitMessage(arg, new_message, arg->output);
 
-        answer_states_t final_state = RetransmitMessage(arg, new_message, arg->output);
-
-        if (final_state == answer_states_t::Failed)
-        {
-            new_message.state = answer_states_t::Failed;
-            SendMessage(new_message, arg->answer_slot);
+                if (final_state == answer_states_t::Failed)
+                {
+                    new_message.state = answer_states_t::Failed;
+                    SendMessage(new_message, arg->answer_slot);
+                }
         }
     }
     return nullptr;
@@ -100,42 +104,40 @@ void* ReceivingThread(enc_args_t* arg)
     {
         message_t new_message = ReceiveMessage(arg->input);
 
-        if (new_message.state == answer_states_t::Failed)
+        switch (new_message.state)
         {
-            cout << "Shouldn't be called in RECEIVING\n";
-            continue;
+            case answer_states_t::TermReq:
+                SendMessage(new_message, arg->output);
+                break;
+            case answer_states_t::TermAck:
+                SendMessage(new_message, arg->output);
+                return nullptr;
+            case answer_states_t::Failed:
+                throw std::runtime_error("Shouldn't be called in RECEIVING\n");
+            case answer_states_t::None:
+            {
+                string str(new_message.msg, new_message.msg_length);
+
+                uint32_t calculated_checksum = CalculateChecksum(str);
+                if (new_message.checksum != calculated_checksum)
+                {
+                    new_message.state = answer_states_t::Nack;
+                    SendMessage(new_message, arg->answer_slot);
+                    continue;
+                }
+
+                SendMessage(new_message, arg->output);
+
+                new_message.state = answer_states_t::Ack;
+                SendMessage(new_message, arg->answer_slot);
+                break;
+            }
+            default: //Ack or Nack
+                arg->communicator->answer = new_message.state;
+                if (sem_post(&arg->communicator->answer_sem) == -1)
+                    throw std::runtime_error("semaphore post for communicator->answer failed\n");
+                break;
         }
-
-        if (new_message.state == answer_states_t::Term)
-        {
-            SendMessage(new_message, arg->output);
-            break;
-        }
-
-        if (new_message.state != answer_states_t::None)
-        {
-            arg->communicator->answer = new_message.state;
-            if (sem_post(&arg->communicator->answer_sem) == -1)
-                throw std::runtime_error("semaphore post for communicator->answer failed\n");
-            
-            continue;
-        }
-
-        string str(new_message.msg, new_message.msg_length);
-
-        uint32_t calculated_checksum = CalculateChecksum(str);
-        if (new_message.checksum != calculated_checksum)
-        {
-            new_message.state = answer_states_t::Nack;
-            SendMessage(new_message, arg->answer_slot);
-            continue;
-        }
-
-        SendMessage(new_message, arg->output);
-
-        new_message.state = answer_states_t::Ack;
-        SendMessage(new_message, arg->answer_slot);
-
     }
 
     return nullptr;
@@ -156,10 +158,8 @@ answer_states_t RetransmitMessage(const enc_args_t* arg, message_t msg, slot_t* 
 
         if (arg->communicator->answer == answer_states_t::Nack)
             continue;
-        else if (arg->communicator->answer == answer_states_t::Ack)
-            return answer_states_t::Ack;
-        else if (arg->communicator->answer == answer_states_t::Term)
-            return answer_states_t::Term;
+        else 
+            return arg->communicator->answer;
             
     }
 

@@ -18,8 +18,9 @@ enum answer_states_t
     None,
     Ack,
     Nack,
-    Term,
-    Failed
+    TermReq, //Request termination
+    TermAck, //Acknowledge termination
+    Failed,
 };
 
 typedef struct message_t

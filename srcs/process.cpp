@@ -34,11 +34,13 @@ void Process(size_t my_number, const std::string& shmem_name)
 
     DetachSharedMemory(shmem);
 
+    cout << "Shutting down";
 }
 
 void* SendInterface(void* arg)
 {
     using namespace std;
+    pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL);
 
     process_args_t* my_args = static_cast<process_args_t*> (arg);
 
@@ -47,6 +49,7 @@ void* SendInterface(void* arg)
     int sequence_id = 0;
     while(true)
     {
+        pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL);
         sequence_id++;
         string str_msg;
         
@@ -54,15 +57,17 @@ void* SendInterface(void* arg)
 
         getline(cin, str_msg);
 
+        pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL);
+
         answer_states_t state = answer_states_t::None;
         if (str_msg == "TERM")
-            state = answer_states_t::Term;
+            state = answer_states_t::TermReq;
 
         message_t msg = InitMessage(my_args->my_number, sequence_id, str_msg.length(), str_msg, 0, state);
 
         SendMessage(msg, my_args->my_slot);
 
-        if (str_msg == "TERM")
+        if (state == answer_states_t::TermReq)
         {
             break;
         }
@@ -73,22 +78,30 @@ void* SendInterface(void* arg)
 void* ReceiveInterface(void* arg)
 {
     using namespace std;
-
     process_args_t* my_args = static_cast<process_args_t*> (arg);
 
     while(true)
     {
         message_t msg = ReceiveMessage(my_args->my_slot);
 
-        if (msg.state == answer_states_t::Failed)
-            cout << "Failed to send: " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
-        else if (msg.state == answer_states_t::Term)
+        switch (msg.state)
         {
-            SendMessage(msg, my_args->term_slot);
-            break;
+            case answer_states_t::Failed:
+                cout << "\nFailed to send: " << msg.msg << endl;
+                break;
+            case answer_states_t::TermReq:
+                cout << "\n\t " << msg.sender << " requested shutdown\n";
+                msg.state = answer_states_t::TermAck;
+                SendMessage(msg, my_args->term_slot);
+                return nullptr;
+            case answer_states_t::TermAck:
+                cout << "\n\tShutdown acknowledged\n";
+                SendMessage(msg, my_args->term_slot);
+                return nullptr;
+            default:
+                cout << "\n" << to_string(msg.sender) << ": " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
         }
-        else
-            cout << "\n" << to_string(msg.sender) << ": " << msg.msg << "\n" << to_string(my_args->my_number) << ": ";
+            
     }
     return nullptr;
 }

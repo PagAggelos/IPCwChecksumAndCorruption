@@ -78,7 +78,7 @@ void *Chan(void* arg)
 
         SendMessage(new_message, my_args->output);
 
-        if (new_message.state == answer_states_t::Term)
+        if (new_message.state == answer_states_t::TermAck)
             break;
     }
 
